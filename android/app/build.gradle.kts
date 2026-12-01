@@ -10,11 +10,22 @@ android {
         applicationId = "app.zoelogger"
         minSdk = 31
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        // CI sets these from the git tag (v0.2 -> 0.2) and the run number, so each release can update the last
+        versionCode = System.getenv("ZOE_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("ZOE_VERSION") ?: "0.1-dev"
+    }
+    val keystore = System.getenv("ZOE_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("ZOE_KEYSTORE_PASSWORD")
+            keyAlias = "zoe"
+            keyPassword = System.getenv("ZOE_KEYSTORE_PASSWORD")
+        }
     }
     buildTypes {
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
+        // without the release key (local builds) the release APK falls back to the debug key
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

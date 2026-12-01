@@ -2,6 +2,8 @@
 
 Read-only data logger for a **Renault Zoe Phase 2 (ZE50)** with a **KONNWEI KW902** (ELM327, Bluetooth 3.0) OBD dongle, plus a desktop viewer with an AI assistant. It is built to find out why the range drops below 200 km in the cold: real battery degradation vs. heating (heat pump / PTC), cold-cell limits, a weak cell, or other consumers.
 
+**Download:** [latest release](https://github.com/bjoernwuest/zoe_health/releases/latest) (`zoe-logger-vX.apk` for the phone, `zoe-viewer-vX.html` for the desktop) · **Viewer online:** https://bjoernwuest.github.io/zoe_health/
+
 ```
 android/   Android logger app (Kotlin, Android 12+)
 viewer/    index.html – desktop viewer, open it in a browser
@@ -24,7 +26,9 @@ While the car sleeps, the app only asks the dongle for its own 12V reading (`ATR
 
 **Build** (Docker, nothing installed on the host): `tools/build-apk.sh` runs the unit tests and writes `android/app/build/outputs/apk/debug/app-debug.apk`. CI (`.github/workflows/build.yml`) does the same on GitHub.
 
-**Install:** copy the APK to the phone and open it (allow "install unknown apps"), or `adb install app-debug.apk`.
+**Install:** download `zoe-logger-vX.apk` from the [latest release](https://github.com/bjoernwuest/zoe_health/releases/latest) on the phone and open it (allow "install unknown apps"). Later releases install over it and keep your sessions, because every release is signed with the same key. A locally built `app-debug.apk` is signed with a different key: switching between the two needs an uninstall, which deletes the sessions on the phone, so share them first.
+
+**Release (maintainer):** push a tag `vX.Y`. CI builds the signed APK (secrets `ZOE_KEYSTORE_B64`, `ZOE_KEYSTORE_PASSWORD`) and publishes the release with the APK and the viewer. Pushes to `master` also deploy `viewer/` to GitHub Pages.
 
 **Use:**
 1. Pair the KW902 in Android Bluetooth settings (PIN usually 1234).
@@ -50,7 +54,7 @@ Files are appended line by line, so a crash loses at most the last record. They 
 
 ## Viewer
 
-Open `viewer/index.html` in a desktop browser and drop the shared zip(s) onto it. Sessions are kept in the browser (IndexedDB), so each new export adds to the history.
+Open https://bjoernwuest.github.io/zoe_health/ (or the downloaded `zoe-viewer-vX.html`, or `viewer/index.html`) in a desktop browser and drop the shared zip(s) onto it. The online and downloaded copies keep separate histories, since browser storage is per site; your data never leaves the browser except for Open-Meteo and your AI endpoint. Sessions are kept in the browser (IndexedDB), so each new export adds to the history.
 
 - **Overview:** one row per session (kWh/100 km, heating share, PTC on-time, SOC, SOH, BMS and measured capacity, cell spread, weather, head-wind, DTCs). Click a row to open it.
 - **History:** consumption vs. temperature, heating energy vs. temperature, usable capacity over time (BMS vs. measured vs. 52 kWh × SOH), cell spread over time.
