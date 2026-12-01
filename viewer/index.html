@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoe Log Viewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface-1: #ffffff; --border: #e2e2de;
+  --text-primary: #191919; --text-secondary: #666666; --accent: #257de0;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --grid: #ececec; --critical: #c62828; --warning: #b26a00; --code-bg: #f1f1ee;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111111; --surface-1: #191919; --border: #333333;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --grid: #2a2a2a; --critical: #ef5350; --warning: #f0a030; --code-bg: #222222;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111; --surface-1: #191919; --border: #333333;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --grid: #2a2a2a; --critical: #ef5350; --warning: #f0a030; --code-bg: #222222;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text-primary); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; background: var(--surface-1); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 17px; margin: 0 12px 0 0; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
+nav button { background: none; border: 0; padding: 6px 10px; border-radius: 6px; color: var(--text-secondary); cursor: pointer; font: inherit; }
+nav button[aria-selected="true"] { background: var(--bg); color: var(--text-primary); font-weight: 600; }
+.spacer { flex: 1; }
+button.btn, label.btn { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; font: inherit; }
+button.ghost { background: none; border: 1px solid var(--border); color: var(--text-primary); border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+main { padding: 16px; max-width: 1400px; margin: 0 auto; }
+section[hidden] { display: none; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 4px; }
+.card p.sub { margin: 0 0 12px; color: var(--text-secondary); font-size: 13px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+.chartbox { position: relative; height: 260px; }
+.chartbox.small { height: 170px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 600; position: sticky; top: 0; background: var(--surface-1); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow: auto; max-height: 520px; }
+#drop { border: 2px dashed var(--border); border-radius: 10px; padding: 28px; text-align: center; color: var(--text-secondary); }
+#drop.over { border-color: var(--accent); color: var(--text-primary); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+select, input[type=text], input[type=password], input[type=url], textarea { background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit; }
+textarea { width: 100%; }
+.muted { color: var(--text-secondary); }
+.warn { color: var(--warning); }
+.crit { color: var(--critical); }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); font-size: 12px; }
+.fieldlist { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.fieldlist label { display: block; white-space: nowrap; font-size: 13px; }
+#chat { min-height: 200px; max-height: 60vh; overflow: auto; }
+.msg { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; }
+.msg.user { background: var(--bg); }
+.msg.assistant { border: 1px solid var(--border); }
+.msg.error { border: 1px solid var(--critical); color: var(--critical); }
+details.tool { margin: 6px 0; font-size: 12px; }
+details.tool pre { background: var(--code-bg); padding: 8px; border-radius: 6px; overflow: auto; max-height: 240px; }
+.kpis { display: flex; flex-wrap: wrap; gap: 12px; }
+.kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; min-width: 150px; }
+.kpi .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi .l { color: var(--text-secondary); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Zoe Log Viewer</h1>
+  <nav role="tablist">
+    <button data-tab="overview" aria-selected="true">Overview</button>
+    <button data-tab="history">History</button>
+    <button data-tab="session">Session</button>
+    <button data-tab="cells">Cells</button>
+    <button data-tab="faults">Faults &amp; refusals</button>
+    <button data-tab="ai">AI assistant</button>
+  </nav>
+  <span class="spacer"></span>
+  <label class="btn">Load logs<input id="file" type="file" multiple accept=".zip,.ndjson,.json" hidden></label>
+  <button class="ghost" id="theme" title="Toggle light/dark">◐</button>
+</header>
+<main>
+
+<section id="tab-overview">
+  <div class="card">
+    <div id="drop">Drop zip files or session files (.ndjson) from the Zoe Logger here, or use “Load logs”.<br>
+      <span class="muted">Sessions are kept in this browser (IndexedDB) and add up to a history. Nothing is uploaded, except positions sent to Open-Meteo for weather.</span></div>
+    <div class="row" style="margin-top:12px">
+      <label><input type="checkbox" id="autoWeather" checked> Fetch historical weather from Open-Meteo after loading</label>
+      <button class="ghost" id="refetchWeather">Fetch weather now</button>
+      <span class="spacer"></span>
+      <button class="ghost" id="clearAll">Delete all stored sessions</button>
+    </div>
+    <div id="loadStatus" class="muted"></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="card" style="margin-top:16px">
+    <h2>Sessions</h2>
+    <p class="sub">One row per session. Energy uses the car's trip energy counter when present, else HV voltage × current integrated over time. Capacity “BMS” = available energy ÷ SOC as reported by the battery controller; “measured” = energy ÷ SOC change (only when SOC changed by at least 10 %).</p>
+    <div class="tablewrap"><table id="sessTable"></table></div>
+  </div>
+</section>
+
+<section id="tab-history" hidden>
+  <div class="grid2">
+    <div class="card"><h2>Consumption vs. outside temperature</h2><p class="sub">Drives only. kWh/100 km against the car's ambient sensor.</p><div class="chartbox"><canvas id="cConsTemp"></canvas></div></div>
+    <div class="card"><h2>Heating & climate energy vs. temperature</h2><p class="sub">Thermal comfort power integrated per drive, as kWh/100 km. A failed heat pump shows as a jump at low temperatures.</p><div class="chartbox"><canvas id="cHeatTemp"></canvas></div></div>
+    <div class="card"><h2>Usable capacity over time</h2><p class="sub">kWh. BMS view (available energy ÷ SOC), measured from SOC change, and 52 kWh × reported SOH.</p><div class="chartbox"><canvas id="cCap"></canvas></div></div>
+    <div class="card"><h2>Cell voltage spread over time</h2><p class="sub">Max − min of the 96 cell voltages, worst value per session, mV. Healthy packs stay below ~20 mV.</p><div class="chartbox"><canvas id="cSpread"></canvas></div></div>
+  </div>
+</section>
+
+<section id="tab-session" hidden>
+  <div class="card">
+    <div class="row"><label>Session <select id="sessSel"></select></label> <span id="sessInfo" class="muted"></span></div>
+    <div class="row"><input type="text" id="fieldFilter" placeholder="Filter fields…" style="flex:1;min-width:200px"> <button class="ghost" id="fieldsDefault">Default selection</button></div>
+    <div class="fieldlist" id="fieldList"></div>
+  </div>
+  <div id="sessCharts"></div>
+</section>
+
+<section id="tab-cells" hidden>
+  <div class="card">
+    <div class="row"><label>Session <select id="cellSess"></select></label> <label>Cell sweep <select id="cellSweep"></select></label></div>
+    <div class="chartbox"><canvas id="cCells"></canvas></div>
+    <p class="sub" id="cellInfo"></p>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Spread during this session</h2><p class="sub">mV against SOC; a weak cell sags at low SOC and under load.</p><div class="chartbox"><canvas id="cCellSpread"></canvas></div></div>
+    <div class="card"><h2>Module temperatures</h2><p class="sub">°C, 12 sensors, at the selected sweep.</p><div class="chartbox"><canvas id="cModT"></canvas></div></div>
+  </div>
+</section>
+
+<section id="tab-faults" hidden>
+  <div class="card"><h2>Fault codes (DTC)</h2><p class="sub">Read with UDS 0x19 02 at session start and end. <label><input type="checkbox" id="showUntested"> show codes with status 0x50/0x10 (stored but not tested)</label></p><div class="tablewrap"><table id="dtcTable"></table></div></div>
+  <div class="card"><h2>Refusals and errors</h2><p class="sub">What the ECUs refused or what the read-only policy blocked. “serviceNotSupportedInActiveSession” means the value needs a diagnostic session (switch in the app settings).</p><div class="tablewrap"><table id="errTable"></table></div></div>
+</section>
+
+<section id="tab-ai" hidden>
+  <div class="card">
+    <h2>Connection</h2>
+    <p class="sub">Any OpenAI-compatible endpoint (e.g. LiteLLM). The key is stored in this browser's localStorage. All session data, including GPS and VIN, may be sent to the endpoint when the model asks for it.</p>
+    <div class="row">
+      <input type="url" id="aiBase" placeholder="Base URL, e.g. https://litellm.example.com/v1" style="flex:2;min-width:260px">
+      <input type="password" id="aiKey" placeholder="API key" style="flex:1;min-width:180px">
+      <button class="ghost" id="aiLoadModels">Load models</button>
+      <select id="aiModel"><option value="">(load models)</option></select>
+    </div>
+    <div id="aiStatus" class="muted"></div>
+    <details style="margin-top:8px"><summary>Car facts sent with every question</summary><textarea id="carFacts" rows="5"></textarea></details>
+  </div>
+  <div class="card">
+    <div id="chat"></div>
+    <div class="row"><textarea id="aiInput" rows="3" placeholder="Ask about your data, e.g. “Why is my winter range so low? Compare the November drives with the summer ones.”"></textarea></div>
+    <div class="row"><button class="btn" id="aiSend">Send</button><button class="ghost" id="aiClear">New conversation</button><span class="muted" id="aiBusy"></span></div>
+  </div>
+</section>
+
+</main>
+<script>
+"use strict";
+// ---------- field keys (CanZE SIDs as written by the logger: <fromId>.<responseId>.<startBit>) ----------
+const F = {
+  speed: "18daf1da.622003.24", hvI: "18daf1da.6221cc.24", lbcI: "18daf1db.62925d.24", v12: "18daf1da.622005.24", dcdcI: "18daf1da.6221df.24",
+  comfort: "18daf1da.622b79.24", ptc: "18daf1da.622191.24", consumers: "18daf1da.622a09.24", amb: "18daf1da.6220de.24",
+  plug: "18daf1da.622b85.31", tripE: "18daf1da.6233dd.24", tripKm: "18daf1da.6233de.24", odo: "18daf1da.622006.24",
+  usoc: "18daf1db.629002.24", rsoc: "18daf1db.629001.24", packV: "18daf1db.629005.24", battT: "18daf1db.629012.24",
+  availE: "18daf1db.6291c8.24", maxIn: "18daf1db.629018.24", soh: "18daf1db.629003.24",
+  ecompRpm: "764.6243d8.24", ecompP: "764.624436.24", hvptcP: "764.624435.24", hpInhib: "764.624405.24",
+  climMode: "764.624402.24", extT: "764.624347.24", inT: "764.624009.24", mainsP: "18daf1de.62504a.24",
+};
+const CELL_DIDS = [...range(0x21, 0x40), ...range(0x41, 0x60), ...range(0x61, 0x80), ...range(0x81, 0x84)].map(d => `18daf1db.6290${hex2(d)}.24`);
+const MOD_T = range(0x31, 0x3d).map(d => `18daf1db.6291${hex2(d)}.24`);
+const NOMINAL_KWH = 52;
+function range(a, b) { const r = []; for (let i = a; i < b; i++) r.push(i); return r; }
+function hex2(n) { return n.toString(16).padStart(2, "0"); }
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v == null || !isFinite(v) ? "–" : Number(v).toFixed(d);
+const dateStr = ts => new Date(ts).toLocaleString(undefined, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+// ---------- storage ----------
+const DB = (() => {
+  let db;
+  const open = () => db ? Promise.resolve(db) : new Promise((res, rej) => {
+    const r = indexedDB.open("zoe-viewer", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("sessions"); r.result.createObjectStore("weather"); };
+    r.onsuccess = () => { db = r.result; res(db); }; r.onerror = () => rej(r.error);
+  });
+  const tx = (store, mode, fn) => open().then(d => new Promise((res, rej) => {
+    const t = d.transaction(store, mode); const s = t.objectStore(store); const out = fn(s);
+    t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error);
+  }));
+  return {
+    put: (store, k, v) => tx(store, "readwrite", s => s.put(v, k)),
+    get: (store, k) => tx(store, "readonly", s => s.get(k)),
+    all: store => tx(store, "readonly", s => s.getAll()),
+    clear: store => tx(store, "readwrite", s => s.clear()),
+  };
+})();
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+// ---------- parsing ----------
+function parseSession(id, text) {
+  const s = { id, header: null, defs: {}, samples: [], gps: [], dtcs: [], errs: [], sweeps: [], end: null, bad: 0 };
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let o; try { o = JSON.parse(line); } catch { s.bad++; continue; }   // a crashed session may end with a partial line
+    switch (o.t) {
+      case "header": s.header = o; break;
+      case "def": s.defs[o.k] = { name: o.name, unit: o.unit, ecu: o.ecu, list: o.list }; break;
+      case "s": s.samples.push({ ts: o.ts, v: o.v, raw: o.raw }); break;
+      case "gps": s.gps.push(o); break;
+      case "dtc": s.dtcs.push(o); break;
+      case "err": s.errs.push(o); break;
+      case "sweep": s.sweeps.push(o); break;
+      case "end": s.end = o; break;
+    }
+  }
+  if (!s.header) throw new Error("not a Zoe Logger session (no header line)");
+  s.summary = summarize(s);
+  return s;
+}
+
+/** Values of one key as [ts, value] pairs. */
+function series(s, key) { const r = []; for (const x of s.samples) if (x.v[key] != null) r.push([x.ts, x.v[key]]); return r; }
+function first(s, k) { for (const x of s.samples) if (x.v[k] != null) return x.v[k]; return null; }
+function last(s, k) { for (let i = s.samples.length - 1; i >= 0; i--) if (s.samples[i].v[k] != null) return s.samples[i].v[k]; return null; }
+function mean(a) { const f = a.filter(x => x != null && isFinite(x)); return f.length ? f.reduce((p, c) => p + c, 0) / f.length : null; }
+function median(a) { const f = a.filter(x => x != null && isFinite(x)).sort((x, y) => x - y); return f.length ? f[Math.floor(f.length / 2)] : null; }
+/** Integral of a series in unit·hours (trapezoid, gaps > 60 s skipped). */
+function integrateH(pts, f = v => v) {
+  let e = 0;
+  for (let i = 1; i < pts.length; i++) { const dt = (pts[i][0] - pts[i - 1][0]) / 3.6e6; if (dt > 0 && dt < 1 / 60) e += (f(pts[i][1]) + f(pts[i - 1][1])) / 2 * dt; }
+  return e;
+}
+function haversine(a, b) {
+  const R = 6371, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** The logger spreads one sweep over several sample records: merge until a cell repeats. */
+function cellSweeps(s) {
+  if (s._sweeps) return s._sweeps;
+  const out = [], CELLKEYS = new Set([...CELL_DIDS, ...MOD_T]);
+  let cur = {}, ts = 0;
+  const emit = () => {
+    const vs = CELL_DIDS.map(k => cur[k]), valid = vs.filter(v => typeof v === "number");
+    if (valid.length >= 90) {
+      const mn = Math.min(...valid), mx = Math.max(...valid);
+      out.push({ ts, cells: vs, temps: MOD_T.map(k => cur[k]), spread: (mx - mn) * 1000, minCell: vs.indexOf(mn) + 1, maxCell: vs.indexOf(mx) + 1, soc: nearest(s, ts, F.usoc) });
+    }
+    cur = {};
+  };
+  for (const x of s.samples) for (const k in x.v) {
+    if (!CELLKEYS.has(k)) continue;
+    if (k in cur) emit();
+    cur[k] = x.v[k]; ts = x.ts;
+  }
+  emit();
+  Object.defineProperty(s, "_sweeps", { value: out, enumerable: false });   // not stored in IndexedDB
+  return out;
+}
+function nearest(s, ts, k) { let best = null, bd = Infinity; for (const x of s.samples) if (x.v[k] != null) { const d = Math.abs(x.ts - ts); if (d < bd) { bd = d; best = x.v[k]; } } return best; }
+
+function summarize(s) {
+  const t0 = s.header.ts, t1 = s.end?.ts ?? s.samples.at(-1)?.ts ?? t0;
+  const odo0 = first(s, F.odo), odo1 = last(s, F.odo);
+  let km = odo0 != null && odo1 != null ? odo1 - odo0 : null;
+  let gpsKm = 0; for (let i = 1; i < s.gps.length; i++) { const d = haversine(s.gps[i - 1], s.gps[i]); if (d < 2) gpsKm += d; }
+  if ((km == null || km < 1) && gpsKm > 1) km = gpsKm;   // odometer has 1 km resolution
+  const plugged = s.samples.some(x => x.v[F.plug] === 1) || s.end?.summary?.plugged;
+  const kind = s.end?.summary?.kind ?? (plugged ? "charge" : (km ?? 0) > 0.2 ? "drive" : "idle");
+
+  // HV power in kW. LBC 925D: positive = charging (CanZE scaling; OVMS uses the same and inverts it to
+  // discharge-positive). Older logs only have EVC 21CC, whose sign is unverified: use the dominant direction.
+  const pv = series(s, F.packV), lbc = series(s, F.lbcI), cur = lbc.length ? lbc : series(s, F.hvI);
+  const pw = []; let j = 0;
+  for (const [ts, i] of cur) { while (j < pv.length - 1 && pv[j + 1][0] <= ts) j++; if (pv.length) pw.push([ts, pv[j][1] * i / 1000]); }
+  const ePos = integrateH(pw, v => Math.max(0, v)), eNeg = integrateH(pw, v => Math.max(0, -v));
+  const hvIn = lbc.length ? ePos : kind === "charge" ? Math.max(ePos, eNeg) : Math.min(ePos, eNeg);
+  const hvOut = lbc.length ? eNeg : kind === "charge" ? Math.min(ePos, eNeg) : Math.max(ePos, eNeg);
+  const te0 = first(s, F.tripE), te1 = last(s, F.tripE);
+  const tripE = te0 != null && te1 != null && te1 >= te0 ? te1 - te0 : null;
+  const energy = kind === "drive" ? (tripE && tripE > 0.1 ? tripE : hvOut - hvIn) : null;
+  const comfortKwh = integrateH(series(s, F.comfort)) / 1000;
+  const ptcKwh = integrateH(series(s, F.ptc)) / 1000;
+  const v12 = series(s, F.v12), dc = series(s, F.dcdcI);
+  const lvKwh = dc.length && v12.length ? integrateH(dc) * (mean(v12.map(x => x[1])) ?? 13.5) / 1000 : null;
+  const soc0 = first(s, F.usoc), soc1 = last(s, F.usoc);
+  const dSoc = soc0 != null && soc1 != null ? soc1 - soc0 : null;
+  const capBms = median(s.samples.filter(x => x.v[F.availE] != null && x.v[F.usoc] > 5).map(x => x.v[F.availE] / x.v[F.usoc] * 100));
+  let capMeas = null;
+  if (dSoc != null && Math.abs(dSoc) >= 10) {
+    if (kind === "drive" && energy) capMeas = energy / -dSoc * 100;
+    if (kind === "charge" && hvIn > 1) capMeas = hvIn / dSoc * 100;
+  }
+  const sweeps = cellSweeps(s);
+  const worst = sweeps.reduce((a, b) => (!a || b.spread > a.spread ? b : a), null);
+  const dtcCodes = s.dtcs.flatMap(d => d.codes.filter(c => !["50", "10"].includes(c.status)).map(c => d.ecu + ":" + c.code));
+  const sum = {
+    id: s.id, start: t0, end: t1, durationMin: (t1 - t0) / 60000, kind, km, gpsKm,
+    energyKwh: energy, hvInKwh: hvIn, hvOutKwh: hvOut, tripEnergyKwh: tripE,
+    consumption: energy && km > 1 ? energy / km * 100 : null,
+    comfortKwh, ptcKwh, lvKwh, heatPer100: km > 1 ? comfortKwh / km * 100 : null,
+    socStart: soc0, socEnd: soc1, dSoc, soh: last(s, F.soh), capBms, capMeas,
+    ambient: mean(series(s, F.amb).map(x => x[1])), battTempStart: first(s, F.battT), battTempEnd: last(s, F.battT),
+    avgSpeed: mean(series(s, F.speed).map(x => x[1]).filter(v => v > 3)),
+    ptcActiveShare: (() => { const p = series(s, F.ptc); return p.length ? p.filter(x => x[1] > 200).length / p.length : null; })(),
+    heatPumpInhibited: s.samples.some(x => x.v[F.hpInhib] === 1),
+    maxCellSpreadMv: worst?.spread ?? null, weakestCell: worst?.minCell ?? null, cellSweeps: sweeps.length,
+    dtcs: [...new Set(dtcCodes)], refusals: s.end?.errors ? Object.keys(s.end.errors).length : s.errs.length,
+    odometer: odo1, incomplete: !s.end,
+  };
+  return sum;
+}
+
+// ---------- state ----------
+let SESS = [];     // parsed sessions, sorted by start
+let WX = {};       // weather by session id
+const MEM = {};    // sessions of this page load, kept even if browser storage fails
+async function loadStored() {
+  const stored = await DB.all("sessions").catch(() => []);
+  const byId = Object.fromEntries(stored.map(s => [s.id, s]));
+  Object.assign(byId, MEM);
+  SESS = Object.values(byId).sort((a, b) => a.header.ts - b.header.ts);
+  SESS.forEach(x => { if (!MEM[x.id]) x.summary = summarize(x); });   // stored summaries may come from an older viewer version
+  for (const w of await DB.all("weather").catch(() => [])) WX[w.id] ??= w;
+  SESS.forEach(applyWeather);
+  renderAll();
+}
+
+async function importFiles(files) {
+  const st = $("loadStatus"); let n = 0; const added = [];
+  for (const f of files) {
+    try {
+      if (f.name.toLowerCase().endsWith(".zip")) {
+        const z = await JSZip.loadAsync(f);
+        for (const name of Object.keys(z.files).filter(x => /\.(nd)?json$/i.test(x) && !z.files[x].dir)) {
+          added.push(await store(name.split("/").pop(), await z.files[name].async("string"))); n++;
+        }
+      } else { added.push(await store(f.name, await f.text())); n++; }
+    } catch (e) { st.innerHTML += `<div class="crit">${esc(f.name)}: ${esc(e.message)}</div>`; }
+  }
+  st.innerHTML = `Loaded ${n} session(s).` + st.innerHTML.replace(/^Loaded.*?\)\./, "");
+  await loadStored();
+  if ($("autoWeather").checked) await fetchWeatherAll(added.filter(Boolean));
+}
+async function store(name, text) {
+  const s = parseSession(name, text);
+  MEM[name] = s;
+  await DB.put("sessions", name, s).catch(e => { $("loadStatus").innerHTML += `<div class="warn">Not stored in browser (${esc(e.message)}); reload the file next time.</div>`; });
+  return s;
+}
+
+// ---------- weather (Open-Meteo) ----------
+async function fetchWeatherAll(list = SESS) {
+  const st = $("loadStatus");
+  for (const s of list) {
+    if (WX[s.id] || !s.gps.length) continue;
+    const pos = s.gps[Math.floor(s.gps.length / 2)];
+    const d0 = new Date(s.header.ts).toISOString().slice(0, 10), d1 = new Date(s.summary.end).toISOString().slice(0, 10);
+    const daysAgo = (Date.now() - s.summary.end) / 864e5;
+    const base = daysAgo > 5 ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
+    const url = `${base}?latitude=${pos.lat.toFixed(3)}&longitude=${pos.lon.toFixed(3)}&start_date=${d0}&end_date=${d1}` +
+      `&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=GMT&timeformat=unixtime`;
+    try {
+      const r = await fetch(url); if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 120));
+      const j = await r.json();
+      const w = { id: s.id, lat: pos.lat, lon: pos.lon, hourly: j.hourly };
+      WX[s.id] = w; await DB.put("weather", s.id, w).catch(() => {});
+      st.innerHTML += `<div>Weather for ${esc(s.id)} loaded.</div>`;
+    } catch (e) { st.innerHTML += `<div class="warn">Weather for ${esc(s.id)} failed: ${esc(e.message)}</div>`; }
+  }
+  SESS.forEach(applyWeather); renderAll();
+}
+/** Adds weather averages and the head-wind component (wind against GPS heading) to the summary. */
+function applyWeather(s) {
+  const w = WX[s.id]; if (!w) return;
+  const h = w.hourly, t0 = s.header.ts / 1000, t1 = s.summary.end / 1000;
+  const idx = h.time.map((t, i) => [t, i]).filter(([t]) => t >= t0 - 3600 && t <= t1 + 1800).map(x => x[1]);
+  const at = ts => { let bi = 0, bd = Infinity; h.time.forEach((t, i) => { const d = Math.abs(t - ts / 1000); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  s.summary.wxTemp = mean(idx.map(i => h.temperature_2m[i]));
+  s.summary.wxWind = mean(idx.map(i => h.wind_speed_10m[i]));
+  s.summary.wxRain = idx.reduce((a, i) => a + (h.precipitation[i] || 0), 0);
+  s.summary.wxHumidity = mean(idx.map(i => h.relative_humidity_2m[i]));
+  const hw = s.gps.filter(g => g.spd > 2 && g.brg != null).map(g => { const i = at(g.ts); return h.wind_speed_10m[i] * Math.cos((h.wind_direction_10m[i] - g.brg) * Math.PI / 180); });
+  s.summary.headwind = mean(hw);
+}
+
+// ---------- rendering ----------
+const COLS = [
+  ["start", "Start", s => dateStr(s.start)], ["kind", "Type", s => s.kind + (s.incomplete ? " ⚠" : "")],
+  ["durationMin", "Min", s => fmt(s.durationMin, 0), 1], ["km", "km", s => fmt(s.km), 1],
+  ["energyKwh", "kWh", s => fmt(s.energyKwh ?? s.hvInKwh, 2), 1], ["consumption", "kWh/100km", s => fmt(s.consumption), 1],
+  ["heatPer100", "Heat kWh/100km", s => fmt(s.heatPer100), 1], ["ptcActiveShare", "PTC on %", s => s.ptcActiveShare == null ? "–" : fmt(s.ptcActiveShare * 100, 0), 1],
+  ["ambient", "Ambient °C", s => fmt(s.ambient), 1], ["wxTemp", "Weather °C", s => fmt(s.wxTemp), 1], ["headwind", "Head-wind km/h", s => fmt(s.headwind), 1],
+  ["socStart", "SOC start", s => fmt(s.socStart), 1], ["socEnd", "SOC end", s => fmt(s.socEnd), 1], ["soh", "SOH %", s => fmt(s.soh), 1],
+  ["capBms", "Cap. BMS kWh", s => fmt(s.capBms), 1], ["capMeas", "Cap. measured kWh", s => fmt(s.capMeas), 1],
+  ["maxCellSpreadMv", "Cell spread mV", s => fmt(s.maxCellSpreadMv, 0), 1], ["dtcs", "DTCs", s => s.dtcs.length || "", 1],
+];
+function esc(t) { return String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function renderTable() {
+  const rows = SESS.map(s => s.summary).slice().reverse();
+  $("sessTable").innerHTML = `<thead><tr>${COLS.map(c => `<th class="${c[3] ? "num" : ""}">${c[1]}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(r => `<tr data-id="${esc(r.id)}" style="cursor:pointer">${COLS.map(c => `<td class="${c[3] ? "num" : ""}">${esc(c[2](r))}</td>`).join("")}</tr>`).join("") + "</tbody>";
+  $("sessTable").querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => { $("sessSel").value = tr.dataset.id; showTab("session"); renderSession(); });
+}
+function renderKpis() {
+  const drives = SESS.map(s => s.summary).filter(s => s.kind === "drive" && s.consumption);
+  const warm = mean(drives.filter(s => s.ambient >= 15).map(s => s.consumption)), cold = mean(drives.filter(s => s.ambient < 8).map(s => s.consumption));
+  const lastS = SESS.at(-1)?.summary;
+  const k = [
+    ["Sessions", SESS.length, ""], ["Last SOH (BMS)", fmt(SESS.map(s => s.summary.soh).filter(v => v != null).at(-1)), "%"],
+    ["Last BMS capacity", fmt(SESS.map(s => s.summary.capBms).filter(v => v != null).at(-1)), "kWh"],
+    ["Consumption ≥ 15 °C", fmt(warm), "kWh/100km"], ["Consumption < 8 °C", fmt(cold), "kWh/100km"],
+    ["Range at 100 % (cold)", cold && lastS?.capBms ? fmt(lastS.capBms / cold * 100, 0) : "–", "km"],
+  ];
+  $("kpis").innerHTML = k.map(([l, v, u]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v} <span class="muted" style="font-size:13px">${u}</span></div></div>`).join("");
+}
+
+const charts = {};
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function baseOpts(xTitle, yTitle, xIsDate) {
+  const grid = css("--grid"), txt = css("--text-secondary");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "nearest", intersect: false },
+    plugins: { legend: { labels: { color: txt, boxWidth: 12 } }, tooltip: { callbacks: {} } },
+    scales: {
+      x: { type: "linear", title: { display: !!xTitle, text: xTitle, color: txt }, grid: { color: grid }, ticks: { color: txt, maxTicksLimit: 8,
+        callback: xIsDate ? v => new Date(v).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : undefined } },
+      y: { title: { display: !!yTitle, text: yTitle, color: txt }, grid: { color: grid }, ticks: { color: txt } },
+    },
+  };
+}
+function chart(id, cfg) { charts[id]?.destroy(); charts[id] = new Chart($(id), cfg); return charts[id]; }
+function dotSet(label, pts, color, extra = {}) { return { label, data: pts, backgroundColor: color, borderColor: css("--surface-1"), borderWidth: 2, pointRadius: 5, pointHoverRadius: 7, ...extra }; }
+
+function renderHistory() {
+  const all = SESS.map(s => s.summary), drives = all.filter(s => s.kind === "drive");
+  const tip = arr => ctx => { const s = arr[ctx.dataIndex]; return s ? `${dateStr(s.start)}: ${ctx.formattedValue}` : ctx.formattedValue; };
+  const d1 = drives.filter(s => s.consumption != null && s.ambient != null);
+  chart("cConsTemp", { type: "scatter", data: { datasets: [dotSet("Drive", d1.map(s => ({ x: s.ambient, y: s.consumption })), css("--series-1"))] },
+    options: (o => { o.plugins.legend.display = false; o.plugins.tooltip.callbacks.label = ctx => `${dateStr(d1[ctx.dataIndex].start)}: ${fmt(ctx.parsed.y)} kWh/100km at ${fmt(ctx.parsed.x)} °C`; return o; })(baseOpts("Ambient °C", "kWh/100 km")) });
+  const d2 = drives.filter(s => s.heatPer100 != null && s.ambient != null);
+  chart("cHeatTemp", { type: "scatter", data: { datasets: [dotSet("Drive", d2.map(s => ({ x: s.ambient, y: s.heatPer100 })), css("--series-2"))] },
+    options: (o => { o.plugins.legend.display = false; o.plugins.tooltip.callbacks.label = ctx => `${dateStr(d2[ctx.dataIndex].start)}: ${fmt(ctx.parsed.y)} kWh/100km heating, PTC on ${fmt((d2[ctx.dataIndex].ptcActiveShare ?? 0) * 100, 0)} %`; return o; })(baseOpts("Ambient °C", "kWh/100 km")) });
+  const line = (label, arr, key, color, dash) => ({ label, data: arr.filter(s => s[key] != null).map(s => ({ x: s.start, y: key === "soh" ? s.soh / 100 * NOMINAL_KWH : s[key] })),
+    borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 4, showLine: true, borderDash: dash || [], tension: 0 });
+  chart("cCap", { type: "scatter", data: { datasets: [line("BMS (available ÷ SOC)", all, "capBms", css("--series-1")), line("Measured (energy ÷ ΔSOC)", all, "capMeas", css("--series-2")),
+    line("52 kWh × SOH", all, "soh", css("--series-3"), [5, 4])] }, options: (o => { o.plugins.tooltip.callbacks.label = ctx => `${ctx.dataset.label}: ${fmt(ctx.parsed.y)} kWh (${new Date(ctx.parsed.x).toLocaleDateString()})`; return o; })(baseOpts("", "kWh", true)) });
+  const sp = all.filter(s => s.maxCellSpreadMv != null);
+  chart("cSpread", { type: "scatter", data: { datasets: [{ ...dotSet("Max spread", sp.map(s => ({ x: s.start, y: s.maxCellSpreadMv })), css("--series-1")), showLine: true, borderColor: css("--series-1"), borderWidth: 2 }] },
+    options: (o => { o.plugins.legend.display = false; o.plugins.tooltip.callbacks.label = ctx => `${fmt(ctx.parsed.y, 0)} mV, weakest cell #${sp[ctx.dataIndex].weakestCell} (${new Date(ctx.parsed.x).toLocaleDateString()})`; return o; })(baseOpts("", "mV", true)) });
+}
+
+// session detail: one small chart per field (one y-axis each)
+const DEFAULT_FIELDS = [F.speed, F.lbcI, F.hvI, F.comfort, F.ptc, F.ecompRpm, F.amb, F.battT, F.usoc, F.availE, F.mainsP];
+let selFields = new Set(JSON.parse(lsGet("selFields") || "null") || DEFAULT_FIELDS);
+function sessOptions(sel) { sel.innerHTML = SESS.slice().reverse().map(s => `<option value="${esc(s.id)}">${dateStr(s.header.ts)} · ${s.summary.kind}${s.summary.km ? " · " + fmt(s.summary.km) + " km" : ""}</option>`).join(""); }
+function current(selId) { return SESS.find(s => s.id === $(selId).value) || SESS.at(-1); }
+function renderSession() {
+  const s = current("sessSel"); if (!s) { $("sessCharts").innerHTML = ""; $("fieldList").innerHTML = ""; return; }
+  const sm = s.summary;
+  $("sessInfo").textContent = `${fmt(sm.durationMin, 0)} min · ${fmt(sm.km)} km · ${fmt(sm.consumption)} kWh/100km · ${s.samples.length} samples · ${Object.keys(s.defs).length} fields` + (sm.incomplete ? " · incomplete (no end record)" : "");
+  const q = $("fieldFilter").value.toLowerCase();
+  const keys = Object.keys(s.defs).filter(k => !q || (s.defs[k].name + " " + s.defs[k].ecu + " " + k).toLowerCase().includes(q)).sort((a, b) => (selFields.has(b) - selFields.has(a)) || s.defs[a].ecu.localeCompare(s.defs[b].ecu));
+  $("fieldList").innerHTML = keys.slice(0, 400).map(k => `<label><input type="checkbox" data-k="${esc(k)}" ${selFields.has(k) ? "checked" : ""}> <span class="pill">${esc(s.defs[k].ecu)}</span> ${esc(s.defs[k].name)} <span class="muted">${esc(s.defs[k].unit)}</span></label>`).join("") + (keys.length > 400 ? `<div class="muted">${keys.length - 400} more, use the filter</div>` : "");
+  $("fieldList").querySelectorAll("input").forEach(cb => cb.onchange = () => { cb.checked ? selFields.add(cb.dataset.k) : selFields.delete(cb.dataset.k); lsSet("selFields", JSON.stringify([...selFields])); drawSessCharts(s); });
+  drawSessCharts(s);
+}
+function drawSessCharts(s) {
+  Object.keys(charts).filter(k => k.startsWith("sc_")).forEach(k => { charts[k].destroy(); delete charts[k]; });
+  const box = $("sessCharts"); box.innerHTML = "";
+  const t0 = s.header.ts;
+  [...selFields].filter(k => s.defs[k]).forEach((k, i) => {
+    const pts = series(s, k).filter(p => typeof p[1] === "number").map(([t, v]) => ({ x: (t - t0) / 60000, y: v }));
+    if (!pts.length) return;
+    const d = s.defs[k], id = "sc_" + i;
+    box.insertAdjacentHTML("beforeend", `<div class="card"><h2>${esc(d.name)} <span class="muted">${esc(d.unit)}</span></h2><p class="sub">${esc(d.ecu)} · ${esc(k)}</p><div class="chartbox small"><canvas id="${id}"></canvas></div></div>`);
+    const o = baseOpts("minutes", d.unit); o.plugins.legend.display = false;
+    o.plugins.tooltip.callbacks.label = ctx => `${fmt(ctx.parsed.y, 2)} ${d.unit} at ${fmt(ctx.parsed.x, 1)} min`;
+    chart(id, { type: "line", data: { datasets: [{ data: pts, borderColor: css("--series-1"), borderWidth: 2, pointRadius: 0, pointHitRadius: 8, tension: 0 }] }, options: o });
+  });
+  if (!box.children.length) box.innerHTML = `<div class="card muted">No selected field has data in this session.</div>`;
+}
+
+function renderCells() {
+  const s = current("cellSess"); const sw = s ? cellSweeps(s) : [];
+  $("cellSweep").innerHTML = sw.map((w, i) => `<option value="${i}">${new Date(w.ts).toLocaleTimeString()} · SOC ${fmt(w.soc)} % · spread ${fmt(w.spread, 0)} mV</option>`).join("");
+  if (sw.length) $("cellSweep").value = String(sw.reduce((bi, w, i) => w.spread > sw[bi].spread ? i : bi, 0));
+  drawCellSweep(sw);
+  const o = baseOpts("SOC %", "mV"); o.plugins.legend.display = false;
+  o.plugins.tooltip.callbacks.label = ctx => `${fmt(ctx.parsed.y, 0)} mV at SOC ${fmt(ctx.parsed.x)} %, lowest cell #${sw[ctx.dataIndex].minCell}`;
+  chart("cCellSpread", { type: "scatter", data: { datasets: [dotSet("Spread", sw.map(w => ({ x: w.soc, y: w.spread })), css("--series-1"))] }, options: o });
+}
+function drawCellSweep(sw) {
+  const w = sw[+$("cellSweep").value || 0];
+  if (!w) { charts.cCells?.destroy(); charts.cModT?.destroy(); $("cellInfo").textContent = "No cell voltage sweep in this session (the logger reads cells once a minute)."; return; }
+  const avg = mean(w.cells);
+  $("cellInfo").textContent = `Spread ${fmt(w.spread, 0)} mV · lowest cell #${w.minCell} (${fmt((Math.min(...w.cells.filter(v => v != null)) - avg) * 1000, 0)} mV vs. average) · highest #${w.maxCell} · SOC ${fmt(w.soc)} %`;
+  const o = baseOpts("cell", "V"); o.plugins.legend.display = false; o.scales.x.type = "category"; delete o.scales.x.ticks.callback;
+  o.plugins.tooltip.callbacks.label = ctx => `cell ${ctx.label}: ${fmt(ctx.parsed.y, 4)} V (${fmt((ctx.parsed.y - avg) * 1000, 0)} mV vs. avg)`;
+  const vals = w.cells.filter(v => v != null); const pad = Math.max(0.01, (Math.max(...vals) - Math.min(...vals)));
+  o.scales.y.min = Math.min(...vals) - pad; o.scales.y.max = Math.max(...vals) + pad / 3;
+  chart("cCells", { type: "bar", data: { labels: w.cells.map((_, i) => i + 1), datasets: [{ data: w.cells, backgroundColor: w.cells.map((_, i) => i + 1 === w.minCell ? css("--series-2") : css("--series-1")), borderRadius: 2, borderSkipped: "start" }] }, options: o });
+  const o2 = baseOpts("module", "°C"); o2.plugins.legend.display = false; o2.scales.x.type = "category"; delete o2.scales.x.ticks.callback;
+  chart("cModT", { type: "bar", data: { labels: w.temps.map((_, i) => i + 1), datasets: [{ data: w.temps, backgroundColor: css("--series-3"), borderRadius: 4, borderSkipped: "start" }] }, options: o2 });
+}
+
+const DTC_STATUS = ["testFailed", "failedThisCycle", "pending", "confirmed", "notCompletedSinceClear", "failedSinceClear", "notCompletedThisCycle", "warningLamp"];
+function statusText(st) { const b = parseInt(st, 16); return DTC_STATUS.filter((_, i) => b & (1 << i)).join(", "); }
+function renderFaults() {
+  const showAll = $("showUntested").checked, rows = [];
+  for (const s of SESS) for (const d of s.dtcs) for (const c of d.codes) if (showAll || !["50", "10"].includes(c.status)) rows.push([dateStr(d.ts), d.ecu, c.code + c.ft, c.text, c.ftText, c.status + " " + statusText(c.status)]);
+  $("dtcTable").innerHTML = `<thead><tr><th>When</th><th>ECU</th><th>Code</th><th>Description</th><th>Failure type</th><th>Status</th></tr></thead><tbody>` +
+    (rows.length ? rows.reverse().map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="6" class="muted">No fault codes in the loaded sessions.</td></tr>`) + "</tbody>";
+  const agg = {};
+  for (const s of SESS) {
+    const counts = s.end?.errors || {};
+    for (const e of s.errs) { const k = `${e.ecu}|${e.req}|${e.kind}`; agg[k] ??= { ecu: e.ecu, req: e.req, kind: e.kind, detail: e.detail, n: 0, sessions: 0 }; agg[k].sessions++; agg[k].n += counts[k] || 1; }
+  }
+  const er = Object.values(agg).sort((a, b) => b.n - a.n);
+  $("errTable").innerHTML = `<thead><tr><th>ECU</th><th>Request</th><th>Kind</th><th>Detail</th><th class="num">Count</th><th class="num">Sessions</th></tr></thead><tbody>` +
+    (er.length ? er.map(e => `<tr><td>${esc(e.ecu)}</td><td>${esc(e.req)}</td><td>${esc(e.kind)}</td><td>${esc(e.detail)}</td><td class="num">${e.n}</td><td class="num">${e.sessions}</td></tr>`).join("") : `<tr><td colspan="6" class="muted">None.</td></tr>`) + "</tbody>";
+}
+
+function renderAll() {
+  renderTable(); renderKpis();
+  for (const id of ["sessSel", "cellSess"]) { const v = $(id).value; sessOptions($(id)); if (v && SESS.some(s => s.id === v)) $(id).value = v; }
+  const tab = document.querySelector("nav button[aria-selected=true]").dataset.tab;
+  if (tab === "history") renderHistory(); if (tab === "session") renderSession(); if (tab === "cells") renderCells(); if (tab === "faults") renderFaults();
+}
+function showTab(t) {
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + t);
+  renderAll();
+}
+
+// ---------- AI assistant ----------
+const DEFAULT_FACTS = `Renault Zoe Phase 2 (ZE50, 52 kWh usable / 54.7 kWh gross), first registered <date>, about <km> km, battery owned / leased.
+Owner observations: last SOH read in CanZE <..> %. At +20 °C: range shown <..> km, real <..> km. At +5 °C: shown <..> km, real <..> km.
+Question: is degradation higher than reported, or does a defect reduce the range?`;
+const FIELD_GLOSSARY = Object.entries({
+  speed: "vehicle speed km/h", lbcI: "HV battery current A from the battery controller, positive = charging", hvI: "HV battery current A from EVC (sign not verified, prefer the LBC current)", packV: "HV pack voltage V", usoc: "user SOC % (dashboard)", rsoc: "real SOC %",
+  availE: "BMS available energy kWh", soh: "BMS state of health %", battT: "average battery temperature °C", maxIn: "max battery input power kW",
+  comfort: "thermal comfort (climate) power W", ptc: "power consumed by PTC (resistive) heater W", ecompRpm: "AC/heat-pump compressor speed rpm",
+  ecompP: "compressor (heat pump / AC) electric power W (unit per OVMS)", hvptcP: "HV PTC electric power, probably W (same encoding as compressor, unconfirmed)", hpInhib: "heat pump inhibited flag (1 = heat pump disabled)",
+  climMode: "climate loop mode", amb: "ambient temperature °C (car sensor)", extT: "external temperature °C (HVAC)", inT: "cabin temperature °C",
+  v12: "12V battery voltage", dcdcI: "DC-DC current on 12V side A", tripE: "trip energy counter kWh", odo: "odometer km", plug: "mains plug present (1/0)", mainsP: "mains active power W (charging)",
+}).map(([k, d]) => `${F[k]} = ${d}`).join("\n");
+
+function systemPrompt() {
+  const rows = SESS.map(s => s.summary).map(s => ({
+    id: s.id, start: new Date(s.start).toISOString(), kind: s.kind, min: +fmt(s.durationMin, 0), km: s.km && +fmt(s.km), kWh: s.energyKwh && +fmt(s.energyKwh, 2),
+    kWh_100km: s.consumption && +fmt(s.consumption), heat_kWh_100km: s.heatPer100 && +fmt(s.heatPer100), ptc_on_share: s.ptcActiveShare && +fmt(s.ptcActiveShare, 2),
+    hp_inhibited: s.heatPumpInhibited, ambient_C: s.ambient && +fmt(s.ambient), weather_C: s.wxTemp && +fmt(s.wxTemp), wind_kmh: s.wxWind && +fmt(s.wxWind), headwind_kmh: s.headwind && +fmt(s.headwind),
+    rain_mm: s.wxRain && +fmt(s.wxRain), batt_T_start: s.battTempStart, batt_T_end: s.battTempEnd, soc_start: s.socStart, soc_end: s.socEnd, soh: s.soh,
+    cap_bms_kWh: s.capBms && +fmt(s.capBms), cap_measured_kWh: s.capMeas && +fmt(s.capMeas), cell_spread_mV: s.maxCellSpreadMv && +fmt(s.maxCellSpreadMv, 0),
+    weakest_cell: s.weakestCell, dtcs: s.dtcs, lv_kWh: s.lvKwh && +fmt(s.lvKwh, 2), avg_speed: s.avgSpeed && +fmt(s.avgSpeed), incomplete: s.incomplete,
+  }));
+  return `You are an EV battery and powertrain diagnostics expert helping the owner analyse logs from their car, recorded read-only over OBD with a logger built on CanZE's definitions.
+
+Car facts (from the owner):
+${$("carFacts").value}
+
+Hypotheses to confirm or rule out with data: heat pump not working so the PTC resistive heater does all heating; cold-cell power limits or BMS holding back usable energy in the cold; dragging brakes or high rolling resistance; a weak cell limiting the pack; BMS capacity estimate (SOH) not matching measured capacity; high 12V/auxiliary load.
+
+How the summary is computed: energy = trip energy counter delta (else integrated V×I); consumption = energy / km; heat = integrated thermal comfort power; cap_bms = available energy ÷ SOC (median); cap_measured = energy ÷ |ΔSOC| when ΔSOC ≥ 10 %; cell_spread = worst max−min of 96 cell voltages; headwind = Open-Meteo wind projected on GPS heading (positive = against). Values computed on synthetic or partial data can be misleading: check sample counts and say when data is insufficient.
+
+Important field keys (format <ECU response id>.<response id>.<start bit>):
+${FIELD_GLOSSARY}
+Cell voltages: ${CELL_DIDS[0]} … ${CELL_DIDS.at(-1)} (96 keys), module temperatures ${MOD_T[0]} … ${MOD_T.at(-1)}.
+
+Session summaries (JSON):
+${JSON.stringify(rows)}
+
+Use the tools to look at detailed data before drawing conclusions. Quote numbers with units and the session date. Be explicit about uncertainty and suggest what to log or test next (e.g. a 10→100 % charge for a capacity measurement, a drive with climate off).`;
+}
+
+const TOOLS = [
+  { name: "list_fields", description: "List the fields (key, ECU, name, unit, number of samples) recorded in a session. Optional text filter.", parameters: { type: "object", properties: { session_id: { type: "string" }, filter: { type: "string" } }, required: ["session_id"] } },
+  { name: "get_series", description: "Time series of up to 8 fields of one session, averaged into buckets. Returns rows [minutes_since_start, value per key]. Max 300 rows.", parameters: { type: "object", properties: { session_id: { type: "string" }, keys: { type: "array", items: { type: "string" } }, bucket_seconds: { type: "number", description: "default 60" }, from_min: { type: "number" }, to_min: { type: "number" } }, required: ["session_id", "keys"] } },
+  { name: "get_cells", description: "Cell voltage sweeps of a session: per sweep time, SOC, spread mV, min/max cell. With index: the 96 voltages and 12 module temperatures of that sweep.", parameters: { type: "object", properties: { session_id: { type: "string" }, index: { type: "number" } }, required: ["session_id"] } },
+  { name: "get_dtcs", description: "Fault codes (DTC) read in a session, or in all sessions if session_id is omitted.", parameters: { type: "object", properties: { session_id: { type: "string" } } } },
+  { name: "get_errors", description: "Requests the ECUs refused (negative responses) or the read-only policy blocked, per session.", parameters: { type: "object", properties: { session_id: { type: "string" } }, required: ["session_id"] } },
+  { name: "get_weather", description: "Hourly Open-Meteo weather (temperature, humidity, precipitation, wind speed/direction) for a session's position and time.", parameters: { type: "object", properties: { session_id: { type: "string" } }, required: ["session_id"] } },
+  { name: "get_gps", description: "GPS track of a session, thinned to at most 200 points: [minutes, lat, lon, alt_m, speed_kmh, bearing].", parameters: { type: "object", properties: { session_id: { type: "string" } }, required: ["session_id"] } },
+];
+function runTool(name, a) {
+  const s = a.session_id ? SESS.find(x => x.id === a.session_id) : null;
+  if (a.session_id && !s) return { error: "unknown session_id; use an id from the summary" };
+  switch (name) {
+    case "list_fields": {
+      const cnt = {}; for (const x of s.samples) for (const k in x.v) cnt[k] = (cnt[k] || 0) + 1;
+      const q = (a.filter || "").toLowerCase();
+      return Object.entries(s.defs).filter(([k, d]) => !q || (k + d.name + d.ecu).toLowerCase().includes(q)).slice(0, 300).map(([k, d]) => [k, d.ecu, d.name, d.unit, cnt[k] || 0]);
+    }
+    case "get_series": {
+      const keys = (a.keys || []).slice(0, 8), b = (a.bucket_seconds || 60) * 1000, t0 = s.header.ts;
+      const buckets = new Map();
+      for (const x of s.samples) {
+        const m = (x.ts - t0) / 60000; if (a.from_min != null && m < a.from_min) continue; if (a.to_min != null && m > a.to_min) continue;
+        const bi = Math.floor((x.ts - t0) / b); const row = buckets.get(bi) || keys.map(() => []);
+        keys.forEach((k, i) => { if (typeof x.v[k] === "number") row[i].push(x.v[k]); }); buckets.set(bi, row);
+      }
+      let rows = [...buckets.entries()].sort((p, q) => p[0] - q[0]).map(([bi, r]) => [+(bi * b / 60000).toFixed(2), ...r.map(v => v.length ? +mean(v).toFixed(4) : null)]);
+      if (rows.length > 300) { const step = Math.ceil(rows.length / 300); rows = rows.filter((_, i) => i % step === 0); }
+      return { keys, units: keys.map(k => s.defs[k]?.unit ?? "?"), rows };
+    }
+    case "get_cells": {
+      const sw = cellSweeps(s);
+      if (a.index != null) { const w = sw[a.index]; return w ? { ...w, cells: w.cells.map(v => v && +v.toFixed(4)) } : { error: "no such sweep" }; }
+      return sw.map((w, i) => ({ index: i, minutes: +((w.ts - s.header.ts) / 60000).toFixed(1), soc: w.soc, spread_mV: +w.spread.toFixed(1), min_cell: w.minCell, max_cell: w.maxCell }));
+    }
+    case "get_dtcs": return (s ? [s] : SESS).flatMap(x => x.dtcs.map(d => ({ session: x.id, ts: new Date(d.ts).toISOString(), ecu: d.ecu, codes: d.codes })));
+    case "get_errors": return { errors: s.errs, counts: s.end?.errors || null, policy: s.header.policy };
+    case "get_weather": return WX[s.id] || { error: "no weather loaded for this session (no GPS, or fetch failed)" };
+    case "get_gps": { const step = Math.max(1, Math.ceil(s.gps.length / 200)); return s.gps.filter((_, i) => i % step === 0).map(g => [+((g.ts - s.header.ts) / 60000).toFixed(1), g.lat, g.lon, g.alt ?? null, g.spd != null ? +(g.spd * 3.6).toFixed(1) : null, g.brg ?? null]); }
+  }
+  return { error: "unknown tool" };
+}
+
+let convo = [];
+function aiBase() { return $("aiBase").value.trim().replace(/\/+$/, ""); }
+function aiHeaders() { return { "Content-Type": "application/json", Authorization: "Bearer " + $("aiKey").value.trim() }; }
+async function loadModels() {
+  const st = $("aiStatus"); st.textContent = "Loading models…";
+  try {
+    const r = await fetch(aiBase() + "/models", { headers: aiHeaders() });
+    if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const ids = ((await r.json()).data || []).map(m => m.id).sort();
+    const keep = lsGet("aiModel");
+    $("aiModel").innerHTML = ids.map(id => `<option ${id === keep ? "selected" : ""}>${esc(id)}</option>`).join("");
+    st.textContent = `${ids.length} models available. Connection OK.`;
+  } catch (e) {
+    st.innerHTML = `<span class="crit">Could not load models: ${esc(e.message)}</span>. If the URL and key are right, the endpoint probably blocks browser requests (CORS); allow this page's origin on the proxy.`;
+  }
+}
+function addMsg(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; $("chat").appendChild(d); $("chat").scrollTop = 1e9; return d; }
+async function send() {
+  const q = $("aiInput").value.trim(); if (!q) return;
+  if (!$("aiModel").value) { $("aiStatus").innerHTML = `<span class="crit">Load and select a model first.</span>`; return; }
+  if (!SESS.length) { $("aiStatus").innerHTML = `<span class="warn">No sessions loaded; the assistant has no data.</span>`; }
+  $("aiInput").value = ""; addMsg("user", q);
+  if (!convo.length) convo.push({ role: "system", content: systemPrompt() });
+  convo.push({ role: "user", content: q });
+  $("aiSend").disabled = true;
+  try {
+    for (let round = 0; round < 10; round++) {
+      $("aiBusy").textContent = round ? "Analysing tool results…" : "Thinking…";
+      const msg = await streamCompletion();
+      convo.push(msg);
+      if (!msg.tool_calls?.length) break;
+      for (const tc of msg.tool_calls) {
+        let args = {}; try { args = JSON.parse(tc.function.arguments || "{}"); } catch {}
+        let result; try { result = runTool(tc.function.name, args); } catch (e) { result = { error: e.message }; }
+        const text = JSON.stringify(result);
+        const det = document.createElement("details"); det.className = "tool";
+        det.innerHTML = `<summary>Tool: ${esc(tc.function.name)}(${esc(JSON.stringify(args))}) → ${text.length} chars</summary><pre>${esc(text.slice(0, 20000))}</pre>`;
+        $("chat").appendChild(det);
+        convo.push({ role: "tool", tool_call_id: tc.id, content: text.slice(0, 60000) });
+      }
+    }
+  } catch (e) { addMsg("error", e.message); }
+  $("aiSend").disabled = false; $("aiBusy").textContent = "";
+}
+async function streamCompletion() {
+  const r = await fetch(aiBase() + "/chat/completions", { method: "POST", headers: aiHeaders(),
+    body: JSON.stringify({ model: $("aiModel").value, messages: convo, stream: true, tools: TOOLS.map(t => ({ type: "function", function: t })) }) });
+  if (!r.ok) throw new Error(`Endpoint error ${r.status}: ${(await r.text()).slice(0, 400)}`);
+  const el = addMsg("assistant", ""); let content = ""; const calls = [];
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim(); if (data === "[DONE]") continue;
+      let j; try { j = JSON.parse(data); } catch { continue; }
+      const d = j.choices?.[0]?.delta; if (!d) continue;
+      if (d.content) { content += d.content; el.textContent = content; $("chat").scrollTop = 1e9; }
+      for (const tc of d.tool_calls || []) {
+        const c = calls[tc.index ?? 0] ??= { id: "", type: "function", function: { name: "", arguments: "" } };
+        if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
+      }
+    }
+  }
+  if (!content) el.remove();
+  const msg = { role: "assistant", content: content || null };
+  if (calls.length) msg.tool_calls = calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || "call_" + i }));
+  return msg;
+}
+
+// ---------- wiring ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$("file").onchange = e => importFiles([...e.target.files]);
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+document.addEventListener("drop", e => importFiles([...e.dataTransfer.files]));
+$("refetchWeather").onclick = () => fetchWeatherAll();
+$("clearAll").onclick = async () => { if (confirm("Delete all sessions stored in this browser? The log files themselves are not affected.")) { await DB.clear("sessions").catch(() => {}); await DB.clear("weather").catch(() => {}); WX = {}; for (const k in MEM) delete MEM[k]; await loadStored(); } };
+$("autoWeather").checked = lsGet("autoWeather") !== "0"; $("autoWeather").onchange = e => lsSet("autoWeather", e.target.checked ? "1" : "0");
+$("sessSel").onchange = renderSession; $("fieldFilter").oninput = renderSession;
+$("fieldsDefault").onclick = () => { selFields = new Set(DEFAULT_FIELDS); lsSet("selFields", JSON.stringify(DEFAULT_FIELDS)); renderSession(); };
+$("cellSess").onchange = renderCells; $("cellSweep").onchange = () => drawCellSweep(cellSweeps(current("cellSess")));
+$("showUntested").onchange = renderFaults;
+$("theme").onclick = () => { const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; r.dataset.theme = dark ? "light" : "dark"; lsSet("theme", r.dataset.theme); renderAll(); };
+if (lsGet("theme")) document.documentElement.dataset.theme = lsGet("theme");
+for (const [id, k] of [["aiBase", "aiBase"], ["aiKey", "aiKey"]]) { $(id).value = lsGet(k) || ""; $(id).onchange = () => lsSet(k, $(id).value.trim()); }
+$("carFacts").value = lsGet("carFacts") || DEFAULT_FACTS; $("carFacts").onchange = () => lsSet("carFacts", $("carFacts").value);
+$("aiModel").onchange = () => lsSet("aiModel", $("aiModel").value);
+if (lsGet("aiModel")) $("aiModel").innerHTML = `<option selected>${esc(lsGet("aiModel"))}</option>`;
+$("aiLoadModels").onclick = loadModels; $("aiSend").onclick = send;
+$("aiInput").onkeydown = e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); };
+$("aiClear").onclick = () => { convo = []; $("chat").innerHTML = ""; };
+loadStored().catch(e => $("loadStatus").innerHTML = `<span class="crit">Browser storage unavailable: ${esc(e.message)}. Loaded files will not be kept.</span>`);
+</script>
+</body>
+</html>
