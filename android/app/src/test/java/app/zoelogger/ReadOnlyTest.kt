@@ -74,4 +74,13 @@ class SessionFilesTest {
         org.junit.Assert.assertEquals(1, SessionFiles.delete(listOf(old, activeOld), activeOld))
         org.junit.Assert.assertTrue(!old.exists() && activeOld.exists() && recent.exists())
     }
+
+    @org.junit.Test fun lastLineReadsEndRecordLongerThanOneChunk() {
+        val f = kotlin.io.path.createTempFile().toFile()
+        val end = "{\"t\":\"end\",\"errors\":\"" + "x".repeat(50_000) + "\"}"
+        f.writeText("{\"t\":\"header\"}\n" + end + "\n")
+        org.junit.Assert.assertEquals(end, SessionFiles.lastLine(f))
+        f.writeText(end)   // no newline at all
+        org.junit.Assert.assertEquals(end, SessionFiles.lastLine(f))
+    }
 }

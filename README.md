@@ -32,10 +32,10 @@ While the car sleeps, the app only asks the dongle for its own 12V reading (`ATR
 
 **Use:**
 1. Pair the KW902 in Android Bluetooth settings (PIN usually 1234).
-2. Open *Zoe Logger*, grant Bluetooth, location and notification permissions, pick the dongle, press **Start logger**. A notification shows the status.
-3. That's it. When the 12V supply rises above the threshold (default 13.0 V, i.e. the DC-DC converter is running because the car is on or charging), a session starts. It ends when the voltage drops again or the ECUs stop answering.
-4. **Share:** tick sessions in the list (date, type, duration, km, size) and press **Share selected**. You get one zip for email, Drive, Signal, etc.
-5. **Delete:** *Delete selected*, *Delete all*, or *Delete older than N days* (by session start). Each asks for confirmation and shows how many sessions and MB will be deleted. The session being recorded is never deleted.
+2. Open *Zoe Logger* and grant Bluetooth, location and notification permissions. Under ⚙ **Settings**, pick the dongle. Then press the big **Start logging** button (press it again to stop). A notification shows the status.
+3. That's it. When the 12V supply rises above the threshold (default 13.0 V, i.e. the DC-DC converter is running because the car is on or charging), a session starts. It ends when the voltage stays below the threshold for 2 polling cycles, when the ECUs stop answering for 3 cycles, when the Bluetooth link breaks, or when you stop the logger. The session lists show why each session ended.
+4. **Share:** tap the share icon, tick sessions (date, type, duration, km, size; *Select all* / *Unselect all*) and press **Share selected**. You get one zip for email, Drive, Signal, etc.
+5. **Delete:** tap the bin icon, then *Delete selected* (use *Select all* for everything) or *Delete older than N days* (by session start). Each asks for confirmation and shows how many sessions and MB will be deleted. The session being recorded is never deleted.
 
 **What is logged, per session (one `.ndjson` file, one JSON object per line):**
 

@@ -54,6 +54,7 @@ class LoggerService : Service(), LocationListener {
         const val CHANNEL = "logger"
         private val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         @Volatile var status: String = "stopped"
+        @Volatile var running = false
         fun sessionsDir(ctx: Context) = File(ctx.getExternalFilesDir(null), "sessions").apply { mkdirs() }
     }
 
@@ -68,6 +69,7 @@ class LoggerService : Service(), LocationListener {
     @SuppressLint("MissingPermission")  // permissions are requested by MainActivity before starting
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (worker != null) return START_STICKY
+        running = true
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Logger", NotificationManager.IMPORTANCE_LOW))
         startForeground(1, notification("Starting"),
@@ -128,6 +130,7 @@ class LoggerService : Service(), LocationListener {
 
     override fun onDestroy() {
         stop = true
+        running = false
         poller?.running = false        // the current session writes its end record on the way out
         worker?.interrupt()            // wakes it from idle sleeps
         worker?.join(8_000)
